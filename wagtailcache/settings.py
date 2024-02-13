@@ -34,6 +34,7 @@ class _DefaultSettings:
         r"^utm_.*$",  # Google Analytics
     ]
     WAGTAIL_CACHE_KEYRING = False
+    WAGTAIL_CACHE_USE_RAW_DELETE = False
 
     def __getattribute__(self, attr: str):
         # First load from Django settings.
