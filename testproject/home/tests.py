@@ -22,7 +22,6 @@ from home.models import WagtailPage
 from wagtailcache.cache import CacheControl
 from wagtailcache.cache import Status
 from wagtailcache.cache import clear_cache
-from wagtailcache.cache import Status
 from wagtailcache.models import KeyringItem
 from wagtailcache.settings import wagtailcache_settings
 from wagtailcache.utils import batched
