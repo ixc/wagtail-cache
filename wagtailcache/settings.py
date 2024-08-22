@@ -33,6 +33,7 @@ class _DefaultSettings:
         r"^trk_.*$",  # Listrak
         r"^utm_.*$",  # Google Analytics
     ]
+    WAGTAIL_CACHE_CLEAR_EXPIRED_ON_SET = False
     WAGTAIL_CACHE_KEYRING = False
     WAGTAIL_CACHE_USE_RAW_DELETE = False
 
