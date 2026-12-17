@@ -1,11 +1,15 @@
 import datetime
+import threading
 import time
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import caches
+from django.db import IntegrityError
 from django.test import TestCase
+from django.test import TransactionTestCase
 from django.test import modify_settings
 from django.test import override_settings
 from django.urls import reverse
@@ -960,3 +964,44 @@ class WagtailCacheTest(TestCase):
     def test_batched_invalid_batch_size(self):
         with self.assertRaises(ValueError):
             next(batched("ABCDEFG", 0))
+
+
+class KeyringItemConcurrencyTest(TransactionTestCase):
+    def test_set_race_raises_integrity_error_without_helper(self):
+        expiry1 = now() + datetime.timedelta(hours=1)
+        expiry2 = now() + datetime.timedelta(hours=2)
+        key = "abc456"
+        url = "https://example.com/direct/"
+        first_save_started = threading.Event()
+        allow_first_save = threading.Event()
+        errors = []
+
+        original_save = KeyringItem.save
+
+        def delayed_save(item, *args, **kwargs):
+            if not first_save_started.is_set():
+                first_save_started.set()
+                allow_first_save.wait(timeout=5)
+            return original_save(item, *args, **kwargs)
+
+        def set_item():
+            try:
+                KeyringItem.objects.set(expiry=expiry1, key=key, url=url)
+            except Exception as exc:  # pragma: no cover - the test asserts this
+                errors.append(exc)
+
+        with patch.object(KeyringItem, "save", new=delayed_save):
+            first_thread = threading.Thread(target=set_item)
+            first_thread.start()
+
+            self.assertTrue(first_save_started.wait(timeout=5))
+
+            KeyringItem.objects.set(expiry=expiry2, key=key, url=url)
+            allow_first_save.set()
+            first_thread.join(timeout=5)
+
+        self.assertFalse(first_thread.is_alive())
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], IntegrityError)
+        self.assertEqual(KeyringItem.objects.count(), 1)
+        self.assertEqual(KeyringItem.objects.first().expiry, expiry2)

@@ -2,6 +2,7 @@ from typing import List
 
 from django.core.cache import caches
 from django.db import models
+from django.db import transaction
 from django.db.models import Q
 from django.db.models import QuerySet
 from django.utils.timezone import now
@@ -19,14 +20,10 @@ class KeyringItemManager(models.Manager):
         """
         Create or update a keyring item, clearing expired items too.
         """
-        # Ensure `full_clean` is called to validate the model.
-        try:
-            item = self.get(url=url, key=key)
-            item.expiry = expiry
-        except KeyringItem.DoesNotExist:
-            item = KeyringItem(url=url, key=key, expiry=expiry)
-        item.full_clean()
-        item.save()
+        with transaction.atomic():
+            item, _created = self.update_or_create(
+                url=url, key=key, defaults={"expiry": expiry}
+            )
 
         if wagtailcache_settings.WAGTAIL_CACHE_CLEAR_EXPIRED_ON_SET:
             self.clear_expired()
