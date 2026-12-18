@@ -7,9 +7,8 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import caches
-from django.db import IntegrityError
+from django.db.models import QuerySet
 from django.test import TestCase
-from django.test import TransactionTestCase
 from django.test import modify_settings
 from django.test import override_settings
 from django.urls import reverse
@@ -920,9 +919,15 @@ class WagtailCacheTest(TestCase):
             )
             self.cache.set(key, url, timeout)
 
-        KeyringItem.objects.bulk_delete_cache_keys(
-            KeyringItem.objects.filter(key__in=keys[:4])
-        )
+        # The slower `QuerySet.delete` should not be used at all.
+        with patch.object(
+            QuerySet,
+            "delete",
+            side_effect=AssertionError("QuerySet.delete should not be called"),
+        ):
+            KeyringItem.objects.bulk_delete_cache_keys(
+                KeyringItem.objects.filter(key__in=keys[:4])
+            )
 
         for key in keys[:4]:
             self.assertFalse(KeyringItem.objects.filter(key=key).exists())

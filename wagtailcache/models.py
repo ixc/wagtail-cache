@@ -32,7 +32,6 @@ class KeyringItemManager(models.Manager):
         # Delete from database, optionally use `_raw_delete`
         # for speed with many cache keys.
         if wagtailcache_settings.WAGTAIL_CACHE_USE_RAW_DELETE:
-            keys_qs.delete()
             keys_qs._raw_delete(using=self.db)
         else:
             keys_qs.delete()
