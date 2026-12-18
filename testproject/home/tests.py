@@ -1,5 +1,4 @@
 import datetime
-import threading
 import time
 from unittest.mock import patch
 
@@ -1011,42 +1010,40 @@ class WagtailCacheTest(TestCase):
             next(batched("ABCDEFG", 0))
 
 
-class KeyringItemConcurrencyTest(TransactionTestCase):
-    def test_set_race_raises_integrity_error_without_helper(self):
-        expiry1 = now() + datetime.timedelta(hours=1)
-        expiry2 = now() + datetime.timedelta(hours=2)
+class KeyringItemConcurrencyTest(TestCase):
+    def test_set_recovers_from_concurrent_insert(self):
+        """
+        Simulate another worker inserting the same (url, key) between our
+        lookup and our insert. ``set()`` should recover from the resulting
+        IntegrityError and update the existing row instead of raising.
+
+        Done deterministically in a single thread, because SQLite (used in
+        CI) serialises writers and cannot reproduce a real race.
+        """
         key = "abc456"
         url = "https://example.com/direct/"
-        first_save_started = threading.Event()
-        allow_first_save = threading.Event()
-        errors = []
+        other_expiry = now() + datetime.timedelta(hours=1)
+        our_expiry = now() + datetime.timedelta(hours=2)
+        original_get = QuerySet.get
+        keyring_gets = 0
 
-        original_save = KeyringItem.save
+        def racing_get(qs, *args, **kwargs):
+            nonlocal keyring_gets
+            if qs.model is KeyringItem:
+                keyring_gets += 1
+                if keyring_gets == 1:
+                    # Our lookup misses, then the other worker inserts.
+                    KeyringItem.objects.bulk_create(
+                        [KeyringItem(url=url, key=key, expiry=other_expiry)]
+                    )
+                    raise KeyringItem.DoesNotExist
+            return original_get(qs, *args, **kwargs)
 
-        def delayed_save(item, *args, **kwargs):
-            if not first_save_started.is_set():
-                first_save_started.set()
-                allow_first_save.wait(timeout=5)
-            return original_save(item, *args, **kwargs)
+        with patch.object(QuerySet, "get", racing_get):
+            item = KeyringItem.objects.set(expiry=our_expiry, key=key, url=url)
 
-        def set_item():
-            try:
-                KeyringItem.objects.set(expiry=expiry1, key=key, url=url)
-            except Exception as exc:  # pragma: no cover - the test asserts this
-                errors.append(exc)
-
-        with patch.object(KeyringItem, "save", new=delayed_save):
-            first_thread = threading.Thread(target=set_item)
-            first_thread.start()
-
-            self.assertTrue(first_save_started.wait(timeout=5))
-
-            KeyringItem.objects.set(expiry=expiry2, key=key, url=url)
-            allow_first_save.set()
-            first_thread.join(timeout=5)
-
-        self.assertFalse(first_thread.is_alive())
-        self.assertEqual(len(errors), 1)
-        self.assertIsInstance(errors[0], IntegrityError)
+        # The insert collided and the row was fetched again.
+        self.assertEqual(keyring_gets, 2)
         self.assertEqual(KeyringItem.objects.count(), 1)
-        self.assertEqual(KeyringItem.objects.first().expiry, expiry2)
+        item.refresh_from_db()
+        self.assertEqual(item.expiry, our_expiry)
