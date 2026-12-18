@@ -1,5 +1,3 @@
-from typing import List
-
 from django.core.cache import caches
 from django.db import models
 from django.db import transaction
@@ -69,7 +67,7 @@ class KeyringItemManager(models.Manager):
     def active(self):
         return self.filter(expiry__gt=now())
 
-    def active_for_url_regexes(self, urls: List[str]):
+    def active_for_url_regexes(self, urls: list[str]):
         qs = self.active()
         if not urls:
             return qs

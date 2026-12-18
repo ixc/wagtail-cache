@@ -399,8 +399,7 @@ def clear_cache(urls: list[str] | None = None) -> None:
     if not wagtailcache_settings.WAGTAIL_CACHE:
         return
 
-    _wagcache = caches[wagtailcache_settings.WAGTAIL_CACHE_BACKEND]
-    if urls:
+    if urls and wagtailcache_settings.WAGTAIL_CACHE_KEYRING:
         active_keys = KeyringItem.objects.active_for_url_regexes(urls)
         # Delete the keys from the cache and the keyring
         KeyringItem.objects.bulk_delete_cache_keys(active_keys)

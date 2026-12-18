@@ -101,12 +101,20 @@ If you feel as though the spammers have won, and want the nuclear option, you
 can set this to ``[r".*"]`` which will ignore all querystrings. This is surely
 a terrible idea, but it can be done.
 
+.. _WAGTAIL_CACHE_KEYRING:
+
 WAGTAIL_CACHE_KEYRING
 ---------------------
 
 .. versionadded:: 3.0
 
 Set to ``True`` to enable the keyring, which allows you to purge specific URLs. Defaults to ``False``.
+
+.. versionchanged:: 3.2
+
+   The keyring is stored in the database as ``KeyringItem`` objects, rather
+   than as a single entry in the cache. This allows multiple workers to update
+   the keyring concurrently without overwriting each other's entries.
 
 .. note::
 
@@ -117,7 +125,7 @@ Set to ``True`` to enable the keyring, which allows you to purge specific URLs. 
 WAGTAIL_CACHE_CLEAR_EXPIRED_ON_SET
 ----------------------------------
 
-.. versionadded::
+.. versionadded:: 3.2
 
    This setting will clear any expired `KeyringItems` as a new item is set,
    and is OFF by default.
@@ -125,8 +133,10 @@ WAGTAIL_CACHE_CLEAR_EXPIRED_ON_SET
 If set to `True`, as a cache item is set the manager will delete any expired
 items from the database. If there are likely to be many expired items in the
 cache, then that might be time-consuming so this setting can be turned off.
-You can use the Django management command `wagtail_cache_clear_expired_items`
+You can use the Django management command ``clear_wagtail_expired_cache_items``
 periodically to clear expired items instead.
+
+Only applies when :ref:`WAGTAIL_CACHE_KEYRING` is ``True``.
 
 
 .. _WAGTAIL_CACHE_USE_RAW_DELETE:
@@ -134,7 +144,7 @@ periodically to clear expired items instead.
 WAGTAIL_CACHE_USE_RAW_DELETE
 ----------------------------
 
-.. versionadded:: 2.3.0
+.. versionadded:: 3.2
 
    This setting will use Django's ``QuerySet._raw_delete`` method to clear
    KeyringItems from the database. This is fast but means that signals are not
@@ -148,11 +158,13 @@ If the delete process is too slow, then you can change this setting to use
 Django's ``QuerySet._raw_delete`` method. That runs significantly faster than
 ``QuerySet.delete`` but it means that signals are not sent during that process.
 
+Only applies when :ref:`WAGTAIL_CACHE_KEYRING` is ``True``.
+
 
 WAGTAIL_CACHE_TIMEOUT_JITTER_FUNC
 ---------------------------------
 
-.. versionadded::
+.. versionadded:: 3.2
 
    An optional function that will be called to adjust the cache timeout each
    time a cache item is set. Set to None by default.

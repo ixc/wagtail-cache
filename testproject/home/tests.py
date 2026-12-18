@@ -572,10 +572,50 @@ class WagtailCacheTest(TestCase):
         self.get_miss(self.page_cachedpage.get_url())
         self.assertEqual(KeyringItem.objects.count(), 1)
         # Get first key from keyring
-        url = "http://{}{}".format("example.com", self.page_cachedpage.get_url())
+        url = "http://{}{}".format(
+            "example.com", self.page_cachedpage.get_url()
+        )
         keyring_item = KeyringItem.objects.active_for_url_regexes(url).first()
         # Compare Keys
         self.assertEqual(keyring_item.url, url)
+
+    @override_settings(WAGTAIL_CACHE_KEYRING=False)
+    def test_cache_keyring_disabled(self):
+        # Caching a page should not write to the keyring.
+        self.get_miss(self.page_cachedpage.get_url())
+        self.get_hit(self.page_cachedpage.get_url())
+        self.assertEqual(KeyringItem.objects.count(), 0)
+
+    @override_settings(WAGTAIL_CACHE_KEYRING=False)
+    def test_clear_cache_url_keyring_disabled(self):
+        u1 = self.page_cachedpage.get_url()
+        u2 = self.page_cachedpage.get_url() + "?action=pytest"
+        self.get_miss(u1)
+        self.get_miss(u2)
+        self.get_hit(u1)
+        self.get_hit(u2)
+        # Without a keyring, purging specific URLs clears the entire cache.
+        clear_cache(
+            [
+                r".*" + u1 + r"[\?\&]action=",
+            ]
+        )
+        self.get_miss(u1)
+        self.get_miss(u2)
+
+    @override_settings(WAGTAIL_CACHE_KEYRING=True)
+    def test_admin_keyring_contents(self):
+        self.get_miss(self.page_cachedpage.get_url())
+        url = "http://{}{}".format(
+            "example.com", self.page_cachedpage.get_url()
+        )
+        self.client.force_login(self.user)
+        response = self.client.get(
+            reverse("wagtailcache:index"), **self.client_headers
+        )
+        self.client.logout()
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, url)
 
     def test_clear_cache(self):
         # First get should miss cache.

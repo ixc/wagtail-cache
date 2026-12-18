@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from wagtailcache.cache import clear_cache
 from wagtailcache.models import KeyringItem
+from wagtailcache.settings import wagtailcache_settings
 
 
 def index(request):
@@ -15,7 +16,9 @@ def index(request):
     The wagtail-cache admin panel.
     """
     # Get the keyring to show cache contents.
-    keyring = KeyringItem.objects.active()
+    keyring = KeyringItem.objects.none()
+    if wagtailcache_settings.WAGTAIL_CACHE_KEYRING:
+        keyring = KeyringItem.objects.active()
     return render(
         request,
         "wagtailcache/index.html",
